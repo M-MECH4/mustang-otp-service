@@ -1,0 +1,9 @@
+{
+  "name": "mustang-otp-service",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "OTP Microservice for MUSTANG Car AutoSpa Booking Management System (Vercel Functions + Supabase)",
+  "dependencies": {
+    "nodemailer": "^6.10.1"
+  }
+}
