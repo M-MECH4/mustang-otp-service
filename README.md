@@ -1,64 +1,60 @@
 # MUSTANG OTP Microservice
 
-A Spring Boot & PostgreSQL REST microservice for One-Time Password (OTP) generation, email delivery, and verification, powering password recovery for the **MUSTANG (X-Pert Detailing) Car AutoSpa Booking Management System**.
+![Java](https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.3.4-6DB33F?logo=springboot&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-JPA_%2F_HikariCP-4169E1?logo=postgresql&logoColor=white)
+![Heroku](https://img.shields.io/badge/Heroku-Ready-430098?logo=heroku&logoColor=white)
 
----
+A Spring Boot and PostgreSQL REST microservice that generates, emails, and verifies single-use 6-digit One-Time Passwords (OTPs) for password recovery in the **MUSTANG (X-Pert Detailing) Car AutoSpa Booking Management System**.
 
-## ✨ Features
+## Features
 
-- **Secure 6-Digit OTP Generation**: Uses `java.security.SecureRandom` to generate 6-digit numeric OTP codes with configurable expiration (defaults to 5 minutes).
-- **Single-Use Verification**: Tracks `verified`, `verifiedAt`, and `expiresAt` timestamps in PostgreSQL via Spring Data JPA so expired or already-used OTPs are rejected.
-- **SMTP Email Delivery with Log Fallback**: Sends formatted password-reset emails via `JavaMailSender` (`smtp.gmail.com:587` by default) and safely falls back to server logs if mail credentials are not configured.
-- **Heroku-Ready PostgreSQL Configuration**: Custom `DataSourceConfig` automatically parses Heroku's `DATABASE_URL` (`postgres://` or `postgresql://`) with `sslmode=require`, or falls back to standard `SPRING_DATASOURCE_*` settings for local development.
+- **6-Digit SecureRandom OTPs:** Generates numeric 6-digit codes via `java.security.SecureRandom` with a configurable TTL (`otp.expiration.minutes`, default `5`).
+- **Single-Use Persistence:** Persists each code in PostgreSQL (`otp_records` via Spring Data JPA) with `created_at`, `expires_at`, `verified`, and `verified_at` timestamps so expired or previously redeemed codes are rejected.
+- **SMTP Dispatch with Log Fallback:** Sends formatted reset emails via `JavaMailSender` (`smtp.gmail.com:587` by default) and logs codes safely to server output when SMTP credentials are left blank.
+- **Heroku & Local DataSource Switching:** `DataSourceConfig` parses Heroku `DATABASE_URL` URIs (`postgres://` or `postgresql://`) with `sslmode=require`, falling back to standard `SPRING_DATASOURCE_*` JDBC properties locally.
 
----
-
-## 🛠️ Tech Stack
+## Tech Stack
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Language & Framework** | Java 21, Spring Boot 3.3.4 (Web, Data JPA, Mail, Validation) |
-| **Database** | PostgreSQL (`org.postgresql.Driver`, HikariCP) |
+| **Language & Framework** | Java 21, Spring Boot 3.3.4 (Web, Data JPA, Mail, Validation), Maven |
+| **Database** | PostgreSQL (`org.postgresql.Driver`, HikariCP, Hibernate `ddl-auto=update`) |
 | **Deployment** | Heroku (`Procfile`, `system.properties`) |
 
----
-
-## 📁 Project Structure
+## Project Structure
 
 ```text
 mustang-otp-service/
 ├── src/main/java/com/mustang/otp/
 │   ├── OtpServiceApplication.java          # Spring Boot entry point
-│   ├── config/
-│   │   └── DataSourceConfig.java           # Dynamic Heroku DATABASE_URL / local PostgreSQL DataSource
+│   ├── config/DataSourceConfig.java        # Heroku DATABASE_URL / local PostgreSQL DataSource resolver
 │   ├── controller/
-│   │   ├── HealthController.java           # GET / service status & endpoint directory
-│   │   └── OtpController.java              # POST /api/otp/create, POST /api/otp/verify, GET /api/otp/health
+│   │   ├── HealthController.java           # GET / service info & endpoint list
+│   │   └── OtpController.java              # /api/otp/create, /api/otp/verify, /api/otp/health
 │   ├── dto/                                # CreateOtpRequest, VerifyOtpRequest, OtpResponse
-│   ├── entity/
-│   │   └── OtpRecord.java                  # JPA entity storing OTP codes & verification state
-│   ├── repository/
-│   │   └── OtpRepository.java              # Spring Data JPA repository
+│   ├── entity/OtpRecord.java               # JPA entity mapped to otp_records
+│   ├── repository/OtpRepository.java       # Lookup latest unverified OTP by user, role & code
 │   └── service/
-│       ├── OtpService.java                 # OTP generation, expiration & verification logic
-│       └── EmailService.java               # SMTP dispatch with console/log fallback
+│       ├── OtpService.java                 # Code generation, expiry checks & single-use verification
+│       └── EmailService.java               # SMTP dispatch with console fallback
 ├── src/main/resources/
-│   └── application.properties              # Port, JPA, PostgreSQL, SMTP & OTP TTL configuration
-├── Procfile                                # Heroku web process command
+│   └── application.properties              # Server port, JPA, PostgreSQL, SMTP & OTP TTL defaults
+├── src/test/java/com/mustang/otp/
+│   └── OtpServiceApplicationTests.java     # Spring Boot test suite
+├── Procfile                                # Heroku web process entry
 ├── system.properties                       # Heroku Java 21 runtime pin
-└── pom.xml                                 # Maven build configuration
+└── pom.xml                                 # Maven build (finalName: mustang-otp-service)
 ```
 
----
+## API Reference
 
-## 📡 API Endpoints
+All `/api/otp/*` endpoints return JSON shaped as `{ "success": boolean, "message": string }` (`200 OK` on success, `400 Bad Request` for validation/expired/invalid codes, `500 Internal Server Error` on unexpected failures).
 
-### 1. Service Root
-`GET /`
-Returns service status, timestamp, and available endpoints.
+### `GET /`
+Returns service status, timestamp, and endpoint directory.
 
-### 2. Health Check
-`GET /api/otp/health`
+### `GET /api/otp/health`
 ```json
 {
   "success": true,
@@ -66,10 +62,10 @@ Returns service status, timestamp, and available endpoints.
 }
 ```
 
-### 3. Create & Send OTP
-`POST /api/otp/create` (`Content-Type: application/json`)
+### `POST /api/otp/create`
+Generates a 6-digit OTP, stores it in `otp_records`, and sends it to the target email.
 
-**Request:**
+**Request (`application/json`):**
 ```json
 {
   "userid": "C101",
@@ -86,10 +82,10 @@ Returns service status, timestamp, and available endpoints.
 }
 ```
 
-### 4. Verify OTP
-`POST /api/otp/verify` (`Content-Type: application/json`)
+### `POST /api/otp/verify`
+Validates the latest unverified OTP for `(userid, userrole, otpCode)` (case-insensitive on ID and role) and marks it verified.
 
-**Request:**
+**Request (`application/json`):**
 ```json
 {
   "userid": "C101",
@@ -106,41 +102,35 @@ Returns service status, timestamp, and available endpoints.
 }
 ```
 
----
+## Environment Variables
 
-## 🚀 Running Locally
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `PORT` | `8081` | HTTP server port |
+| `DATABASE_URL` | *(unset)* | Heroku PostgreSQL URI (takes precedence over `SPRING_DATASOURCE_URL`) |
+| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://localhost:5432/mustang_otp` | Local PostgreSQL JDBC URL |
+| `SPRING_DATASOURCE_USERNAME` | `postgres` | Database username |
+| `SPRING_DATASOURCE_PASSWORD` | `postgres` | Database password |
+| `SPRING_MAIL_HOST` | `smtp.gmail.com` | SMTP server host |
+| `SPRING_MAIL_PORT` | `587` | SMTP port (STARTTLS enabled) |
+| `SPRING_MAIL_USERNAME` | *(empty)* | SMTP sender address (falls back to logs if blank) |
+| `SPRING_MAIL_PASSWORD` | *(empty)* | SMTP password or app password |
 
-1. **Prerequisites**
-   - Java JDK 21
-   - Maven 3.9+
-   - PostgreSQL running locally (default database: `mustang_otp`)
+OTP expiration defaults to `5` minutes via `otp.expiration.minutes` in `application.properties`.
 
-2. **Environment Variables**
-   | Variable | Default | Description |
-   | :--- | :--- | :--- |
-   | `PORT` | `8081` | HTTP server port |
-   | `DATABASE_URL` | *(unset)* | Heroku-style PostgreSQL URI (takes precedence if set) |
-   | `SPRING_DATASOURCE_URL` | `jdbc:postgresql://localhost:5432/mustang_otp` | Local JDBC URL |
-   | `SPRING_DATASOURCE_USERNAME` | `postgres` | Database username |
-   | `SPRING_DATASOURCE_PASSWORD` | `postgres` | Database password |
-   | `SPRING_MAIL_HOST` | `smtp.gmail.com` | SMTP host |
-   | `SPRING_MAIL_PORT` | `587` | SMTP port |
-   | `SPRING_MAIL_USERNAME` | *(empty)* | SMTP sender email (console fallback if blank) |
-   | `SPRING_MAIL_PASSWORD` | *(empty)* | SMTP password / app password |
+## Getting Started
 
-3. **Start the Service**
+1. **Prerequisites:** Java JDK 21, Maven 3.9+, and a running PostgreSQL instance with a `mustang_otp` database (or a valid `DATABASE_URL`).
+2. **Run locally:**
    ```bash
    mvn spring-boot:run
    ```
-
-4. **Build Runnable JAR**
+3. **Build and run the JAR:**
    ```bash
    mvn clean package
    java -jar target/mustang-otp-service.jar
    ```
 
----
-
-## 🔗 Related Repository
+## Related Repository
 
 - Main Web Application: [M-MECH4/Car-Autospa-Booking-Management-System](https://github.com/M-MECH4/Car-Autospa-Booking-Management-System)
