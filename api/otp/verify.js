@@ -1,4 +1,4 @@
-import { callSupabaseRpc, jsonResponse, optionsResponse } from "../../lib/supabaseRpc.js";
+import { callSupabaseRpc, jsonResponse, optionsResponse, verifyApiKey } from "../../lib/supabaseRpc.js";
 
 export async function OPTIONS() {
   return optionsResponse();
@@ -6,6 +6,10 @@ export async function OPTIONS() {
 
 export async function POST(request) {
   try {
+    if (!verifyApiKey(request)) {
+      return jsonResponse({ success: false, message: "Unauthorized" }, 401);
+    }
+
     const body = await request.json().catch(() => null);
     if (!body) {
       return jsonResponse({ success: false, message: "Invalid JSON payload" }, 400);
